@@ -1,4 +1,4 @@
-const T=THREE,el=s=>document.querySelector(s),canvas=el('canvas'),maps=el('select')
+const T=THREE,el=s=>document.querySelector(s),canvas=el('canvas'),maps=el('#world')
 const renderer=new T.WebGLRenderer({canvas,antialias:true}),camera=new T.OrthographicCamera(-1,1,1,-1,.1,150)
 const scene=new T.Scene(), light=new T.DirectionalLight(0xfff6ec,2.2)
 light.position.set(-6,15,6);scene.add(light,new T.HemisphereLight(0xffffff,0x999cca,1.85))
@@ -50,7 +50,7 @@ floorMat.onBeforeCompile=s=>{
 const floor=mesh(scene,plane,floorMat,0,0,0);floor.rotation.x=-PI/2
 let theme,arena,width,depth,dice,parts,wins,target,freeze,warning,drag,time=0,last=0,boats=[],particles=[],scale=1
 function redraw(){
- let sum=parts.reduce((a,b)=>a+b,0),accent=freeze?'#69ff98':warning?'#ff9961':(rings[db.ring][2]||theme[2])
+ let sum=parts.reduce((a,b)=>a+b,0),accent=bonus?'#ffdd45':freeze?'#69ff98':warning?'#ff9961':(rings[db.ring][2]||theme[2])
  rimMat.map?.dispose()
  rimMat.map=paint(512,c=>{
  c.translate(256,256)
@@ -58,13 +58,15 @@ function redraw(){
  arc(202,91,'#131434');arc(202,83,accent);arc(239,3,'#ffffffaa')
  arc(164,8,'#393959');arc(164,8,'#41ffbb',sum/target)
  c.textAlign='center';c.textBaseline='middle';c.fillStyle='#10142c';c.font='1000 65px Arial'
- for(let i=0;i<4;i++){let a=i*PI/2;c.fillText(target,202*Math.cos(a),202*Math.sin(a)+4)}
+ for(let i=0;i<4;i++){let a=i*PI/2;c.fillText(bonus?"★":target,202*Math.cos(a),202*Math.sin(a)+4)}
  for(let i=0;i<4;i++){c.rotate(PI/2);c.fillRect(136,136,14,14)}
- c.font='900 123px Arial';c.fillStyle='white';c.fillText(sum,0,6)
+ c.font='900 123px Arial';c.fillStyle='white';c.fillText(bonus?countdown:sum,0,6)
  })
+ el('#undo').hidden=bonus
  el('#stars').textContent=wins;el('#score').textContent=points||0
  el('#sum').textContent=parts.length?parts.join(' + ')+(parts.length>1?' = '+sum:'')+'   ·   Goal '+target:'Make '+target+' with 2+ dice'
  el('#help').textContent=freeze?'★ +'+award+' points · '+(notice||(streak?streak+' in a row':'Great job!')):warning?warning.msg:parts.length&&run.level===0?'Find '+(target-sum)+' more!':'Drag or use arrow keys to move'
+ if(bonus)showBonus()
 }
 function truck(x,z,color,angle){
  let g=group(arena,x,0,z);g.rotation.y=angle
@@ -75,6 +77,7 @@ function truck(x,z,color,angle){
  mesh(g,tube,color,i*.86,.5,j*.72,.29,.56,.29).rotation.x=PI/2
  mesh(g,cube,'#fff7aa',i*1.25,.83,j*.43,.09,.17,.29)
  }
+ return g
 }
 function dinosaur(x,z){
  let g=group(arena,x,0,z),green='#38bb83';g.rotation.y=x>0?-.52:.52
@@ -87,7 +90,163 @@ function dinosaur(x,z){
  for(let j of [-1,1])mesh(g,tube,green,j*.68,.35,i*.47,.28,.83,.28)
  }
  for(let i=0;i<5;i++)mesh(g,cone,'#ffae2e',-.98+i*.38,1.55-.14*Math.abs(2-i),0,.24,.58,.24)
+ return g
 }
+// Moving scenery stays separate from the arithmetic and pickup system.
+let visitors=[],worldTime=0,bonus=false,caught=0,countdown=0
+const bonusSeconds=6
+const snacks=['saucers','trucks','robots','dinosaurs','ships','penguins']
+function showBonus(){
+ el('#sum').textContent='★ Eat the '+snacks[run.map]+'! · '+countdown+'s'
+ el('#help').textContent=caught?'Caught '+caught+' · +'+(caught*25)+' bonus points':'Move under them for +25 points each!'
+ el('#score').textContent=points
+}
+// Keep models full-size. Bend their routes smoothly around dice and the player.
+function steer(x,z){
+ let shift=0
+ function avoid(px,pz,r){
+  const dx=Math.abs(x-px),dz=z-pz
+  if(dx>=r*1.6||Math.abs(dz)>=r)return
+  const u=dx/(r*1.6)
+  const push=(dz<0?-1:1)*(r-Math.abs(dz))*(1-u*u)**2
+  if(Math.abs(push)>Math.abs(shift))shift=push
+ }
+ for(const d of dice)if(!d.fall)avoid(d.x,d.z,2.05)
+ avoid(hole.position.x,hole.position.z,1.5*scale+1.7)
+ return shift
+}
+function swallow(a){
+ a.eaten=time;a.origin=a.body.position.clone()
+ a.body.children[1].visible=false
+ caught++;points+=25;db.bests[key(run)]=Math.max(points,db.bests[key(run)]||0)
+ showBonus();tone(460,95,0,.28);tone(700+50*caught,950,.14,.18);checkpoint()
+}
+function populateWorld(id){
+ visitors=[];worldTime=0;bonus=false;caught=countdown=0
+ const colors=['#ff5720','#24b57c','#ffba22','#7041e0','#ec3477']
+ const routes=id===1?[-14,0,14]:[-15,-7,0,7,15]
+ for(let row of routes)for(let j=0;j<3;j++){
+  const n=visitors.length,paint=colors[n%colors.length]
+  const body=group(arena),model=group(body)
+  const wheels=[],legs=[],wings=[]
+  let head,tail
+  if(id===1){
+   const car=truck(0,0,paint,0);model.add(car)
+   for(const part of car.children.slice()){
+    if(part.geometry!==tube||part.scale.x<.5)continue
+    const axle=group(car,...part.position.toArray())
+    wheels.push(axle)
+    for(let k=0;k<10;k++){
+     let a=k*PI/5
+     mesh(axle,cube,'#272b40',.54*Math.cos(a),.54*Math.sin(a),0,.11,.18,.54).rotation.z=a
+    }
+    for(let k=0;k<3;k++)mesh(axle,cube,'#fff4cd',0,0,Math.sign(part.position.z)*.29,.42,.06,.045).rotation.z=k*PI/3
+   }
+   mesh(car,cube,'#18213b',1,.95,0,.5,.09,1.2)
+   for(let k of [-1,1])mesh(car,cube,'#fff3ad',.58,1.57,k*.35,.18,.18,.22)
+  }else if(id===3){
+   const d=dinosaur(0,0);model.add(d);d.rotation.y=0
+   const skin=['#37b57b','#8785ed','#38b4cf','#e99042','#69af42'][n%5]
+   for(const part of d.children){
+    if(part.geometry===tube)legs.push(part)
+    if(part.geometry===tube||part.scale.x>1||part.scale.y>1||part.scale.x===.78){
+     if(!materials.has(skin))materials.set(skin,new T.MeshStandardMaterial({color:skin}))
+     part.material=materials.get(skin)
+    }
+   }
+   tail=d.children[3]
+   head=group(d,1.1,1.9,0)
+   for(let part of d.children.slice())if(part.position.y>2){
+    part.position.sub(head.position);head.add(part)
+   }
+  }else if(id===0){
+   mesh(model,ball,'#d9ebff',0,.53,0,1.35,.26,.92)
+   mesh(model,ball,'#03caeb',0,.75,0,.68,.57,.62)
+   for(let k=0;k<8;k++)mesh(model,ball,paint,1.22*Math.cos(k*PI/4),.54,.85*Math.sin(k*PI/4),.13,.13,.13)
+   for(let k of [-1,1])mesh(model,ball,'#142444',.58,.93,k*.22,.09,.14,.09)
+  }else if(id===2){
+   mesh(model,cube,paint,0,.85,0,1.15,1,1.15)
+   head=group(model,0,1.88,0)
+   mesh(head,cube,'#fff2b1',0,0,0,1.48,1.12,1.54)
+   mesh(head,cube,'#192445',.74,0,0,.1,.65,1.34)
+   for(let k of [-1,1]){
+    mesh(head,cube,'#56ffdd',.81,0,k*.33,.08,.34,.16)
+    mesh(head,tube,paint,0,.62,k*.38,.22,.23,.22)
+    legs.push(mesh(model,cube,'#192445',0,.26,k*.39,.7,.46,.48))
+    wings.push(mesh(model,cube,paint,0,1,k*.82,.45,.73,.4))
+   }
+  }else if(id===4){
+   mesh(model,ball,'#7c371f',0,.33,0,1.74,.58,.72)
+   mesh(model,cube,'#ffad36',0,.65,0,2.48,.19,1.17)
+   mesh(model,tube,'#442832',0,1.6,0,.09,2.6,.09)
+   for(let k=0;k<5;k++)mesh(model,cube,k%2?paint:'#fff3cf',0,1.77,(k-2)*.34,.15,1.36,.34)
+   wings.push(mesh(model,cube,paint,-.45,2.83,0,.94,.45,.12))
+   for(let k of [-1,1])for(let i of [-1,0,1])mesh(model,ball,'#ffe2a0',i*.67,.39,k*.64,.13,.13,.13)
+  }else{
+   mesh(model,ball,'#182950',0,.95,0,.75,.94,.71)
+   mesh(model,ball,'#fffaff',.34,.9,0,.57,.8,.61)
+   head=group(model,0,1.9,0)
+   mesh(head,ball,'#17264a',0,0,0,.73,.62,.69)
+   mesh(head,cone,'#ff9e2a',.88,-.04,0,.2,.63,.2).rotation.z=-PI/2
+   mesh(model,tube,paint,0,1.43,0,.79,.2,.77)
+   for(let k of [-1,1]){
+    mesh(head,ball,'white',.57,.12,k*.32,.14,.16,.14)
+    mesh(head,ball,'#101130',.68,.13,k*.32,.08,.1,.08)
+    wings.push(mesh(model,ball,'#17264a',0,1,k*.75,.29,.62,.15))
+    legs.push(mesh(model,ball,'#ff9226',.29,.1,k*.34,.48,.13,.25))
+   }
+  }
+  const shade=mesh(body,shadowGeo,shadowMat,0,.014,0,2,1.3,1)
+  shade.rotation.x=-PI/2
+  const direction=row<0||row===7?-1:1
+  visitors.push({id,body,model,head,tail,wheels,legs,wings,row,direction,
+   speed:[2.5,4.3,1.7,1.38,1.85,2.2][id],x:(j-1)*18+(row===0?7.7:row<0?-3:3),jump:0,near:false})
+ }
+}
+function animateWorld(dt){
+ worldTime+=dt
+ for(const a of visitors){
+  const {id,body,model,head,tail,wheels,legs,wings,row,direction,speed}=a
+  const race=id===1,normalSize=id===3?.78:.9
+  if(a.eaten){
+   const t=Math.min(1,(time-a.eaten)/.5)
+   body.position.copy(a.origin).lerp(hole.position,1-(1-t)**3)
+   body.position.y=.35*Math.sin(PI*t)-3*t*t
+   body.rotation.z=2.3*t*direction
+   body.scale.setScalar(normalSize*(1-t*t))
+   body.visible=t<1
+   if(t===1&&!bonus){
+    a.eaten=0;a.x=-direction*28;body.rotation.z=0;body.children[1].visible=true
+   }
+   continue
+  }
+  a.x+=direction*speed*dt*(race&&a.jump>0?1.65:1)
+  if(a.x*direction>29)a.x-=58*direction
+  const x=a.x,angle=x*.26+row,z=row+(race?3:1.9)*Math.sin(angle)
+  const offset=bonus?0:steer(x,z)
+  a.offset=dt&&a.offset!=null?a.offset+(offset-a.offset)*(1-Math.exp(-dt*10)):offset
+  body.position.set(x,0,clamp(z+a.offset,-18.9,18.9))
+  body.rotation.y=(direction<0?PI:0)-Math.atan((race?.78:.494)*Math.cos(angle))
+  const distance=Math.hypot(x-hole.position.x,body.position.z-hole.position.z)
+  if(bonus&&distance<scale+1.05){swallow(a);continue}
+  if(!bonus&&distance<4.6&&!a.near){a.near=true;a.jump=1}
+  if(distance>5.3)a.near=false
+  a.jump=Math.max(0,a.jump-dt*1.15)
+  const hop=Math.sin(PI*a.jump),phase=worldTime*speed*4+row
+  body.visible=true
+  body.scale.setScalar(normalSize)
+  model.position.y=(id===0?.62+.23*Math.sin(phase*.3):.07*Math.abs(Math.sin(phase)))+hop*(race?.85:.45)
+  model.rotation.z=hop*(race?.29:.1)
+  if(id===0)model.rotation.y=worldTime*1.5+hop*PI
+  if(id===4)model.rotation.x=.13*Math.sin(phase*.55)
+  for(const wheel of wheels)wheel.rotation.z=-x*direction/.55
+  legs.forEach((leg,k)=>{leg.rotation.z=Math.sin(phase)*([0,3].includes(k)?1:-1)*.45})
+  if(head)head.rotation.z=.1*Math.sin(phase)+hop*.39
+  if(tail)tail.rotation.y=.27*Math.sin(phase*.5)
+  wings.forEach((w,k)=>{w.rotation.x=(k?1:-1)*(.26+.22*Math.sin(phase)+hop*.94)})
+ }
+}
+
 function scenery(id){
  let a=width/2,b=depth/2
  scene.background=new T.Color(theme[0])
@@ -197,7 +356,7 @@ function start(slot){
  arena=group(scene);boats=[];particles=[];dice=[];parts=[];drag=null;wins=freeze=warning=0;target=run.mode===2?run.bond:4;scale=1;hole.position.set(0,0,0)
  width=52;depth=40
  focus.x=focus.z=0;camera.zoom=1
- theme=themes[maps.selectedIndex];scenery(maps.selectedIndex)
+ theme=themes[run.map];scenery(run.map)
  // Keep a clear starting area and a guaranteed pair for the first goal.
  let spots=[{x:-4.3,z:-1.8},{x:4.5,z:1.6}]
  for(let i=0;i<5000&&spots.length<58;i++){
@@ -213,7 +372,7 @@ function start(slot){
  let v=stored||bag.pop(),o=mesh(arena,rounded,face(v),x,.5,z),shadow=mesh(arena,shadowGeo,shadowMat,x+.07,.009,z-.04)
  shadow.rotation.x=-PI/2;if(fall)o.visible=shadow.visible=false;dice.push({x,z,v,o,shadow,inside,fall:fall?time-1:0})
  }
- redraw();resize()
+ populateWorld(run.map);redraw();resize()
 }
 let unit,offset,baseUnit
 const tilt=.86,focus={x:0,z:0}
@@ -242,7 +401,7 @@ function eat(d){
  streak=clean?streak+1:0
  award=100+(clean?50:0)+(streak===3?100:streak===5?250:0)+(target===20?200:0)
  points+=award;reward();db.bests[key(run)]=Math.max(points,db.bests[key(run)]||0)
- wins++;board();freeze=time+1.4;drag=null
+ wins++;board();freeze=time+bonusSeconds+.9;caught=countdown=0;drag=null
  for(let i=0;i<4;i++){let f=[523,659,784,1046][i];tone(f,f,.33+i*.1,.38)}
  for(let i=0;i<30;i++){
  let a=i*2.4,p=mesh(arena,cube,palette[i%6],hole.position.x,.2,hole.position.z,.14,.24,.06)
@@ -253,13 +412,22 @@ function eat(d){
 }
 function update(dt){
  if(freeze&&time>=freeze){
+ bonus=false;drag=null
+ for(const d of dice){
+  if(!d.fall)d.o.visible=d.shadow.visible=true
+  d.inside=Math.hypot(d.x-hole.position.x,d.z-hole.position.z)<1.85
+ }
  nextGoal();redraw();checkpoint()
+ }else if(freeze&&freeze-time<=bonusSeconds){
+  bonus=true
+  const left=Math.ceil(freeze-time)
+  if(left!==countdown){countdown=left;redraw();checkpoint()}
  }
  if(warning&&time>warning.end){warning=0;redraw()}
  let p=hole.position,x=+keys.has('ArrowRight')-keys.has('ArrowLeft'),z=+keys.has('ArrowDown')-keys.has('ArrowUp')
  if(drag){x=focus.x+(drag.x-innerWidth/2)/unit-p.x;z=focus.z+(drag.y-offset)/(unit*tilt)-p.z}
- let len=Math.hypot(x,z),step=Math.min(dt*6.5,drag?len:Infinity)
- if(!freeze&&len&&!dice.some(d=>d.fall&&time-d.fall<.39)){
+ let len=Math.hypot(x,z),step=Math.min(dt*(bonus?9.5:6.5),drag?len:Infinity)
+ if((!freeze||bonus)&&len&&!dice.some(d=>d.fall&&time-d.fall<.39)){
  p.x=clamp(p.x+x/len*step,2.35-width/2,width/2-2.35);p.z=clamp(p.z+z/len*step,2.35-depth/2,depth/2-2.35)
  }
  scale+=(1+Math.min(10,wins)*.043-scale)*(1-Math.exp(-dt*5))
@@ -270,6 +438,7 @@ function update(dt){
  let zoom=1-(scale-1)*.15; if(Math.abs(camera.zoom-zoom)>.0001){camera.zoom=zoom;camera.updateProjectionMatrix()}unit=baseUnit*camera.zoom;hole.scale.set(scale,1,scale);cut.set(p.x,p.z,hole.scale.x*well.scale.x)
  for(let d of dice){
  let dist=Math.hypot(d.x-p.x,d.z-p.z),o=d.o
+ if(bonus){o.visible=d.shadow.visible=false;continue}
  if(dist>Math.max(1.55,cut.z+.15))d.inside=false
  if(d.fall){
  let t=time-d.fall
@@ -285,9 +454,12 @@ function update(dt){
  }
  }else{
  if(d.bounce){let t=Math.min(1,(time-d.bounce)*3);o.position.y=.5+1.8*t*(1-t);o.rotation.z=.19*Math.sin(t*PI*2);if(t===1)d.bounce=0}
+ o.visible=d.shadow.visible=true
  if(!freeze&&!d.inside&&dist<cut.z*.94){d.inside=true;eat(d)}
  }
  }
+ for(const b of bots)b.o.visible=!freeze
+ animateWorld(dt)
  for(let r of boats)r.position.y=.6+.19*Math.sin(time*2)
  particles=particles.filter(({p,v})=>{v.y-=15*dt;p.position.addScaledVector(v,dt);p.rotation.x+=dt*8;p.rotation.z+=dt*6;if(p.position.y<0){arena.remove(p);return false}return true})
 }
@@ -407,11 +579,13 @@ function menu(){
  screen('menu')
  el('#raceLine').hidden=!db.allow;el('#race').checked=db.allow&&db.race
  for(const option of el('#bond').options)option.disabled=+option.value>db.cap
+ if(!maps.options[db.map])db.map=0
+ if(db.slot&&!maps.options[db.slot.run.map])db.slot.run.map=0
  selected=db.mode;maps.selectedIndex=db.map;el('#level').selectedIndex=db.level;el('#bond').value=db.bond
  el('#stats').textContent='⭐ '+db.stars+' goals solved'
  let slot=db.slot
  el('#resume').hidden=!slot
- if(slot)el('#resume').textContent='Continue · '+title(slot.run)+' · '+slot.points+' pts'
+ if(slot)el('#resume').textContent='Continue · '+maps.options[slot.run.map].text+' · '+title(slot.run)+' · '+slot.points+' pts'
  el('#replace').textContent=slot?'A new game replaces your paused game. Your records stay saved.':'100 points per goal · 50 extra for a clean sum'
  el('#play').textContent=slot?'New game':'Play'
  configure()
@@ -419,6 +593,7 @@ function menu(){
 function checkpoint(){
  if(!playing)return
  db.slot={bots:bots.map(({x,z,wins,sum,goal,last,wait})=>({x,z,wins,sum,goal,last,wait})),run,points,remaining,clean,streak,wins,target,parts:[...parts],solved:!!freeze,
+ rewardState:freeze?{left:freeze-time,caught,award,notice,actors:visitors.map(a=>[a.x,!!a.eaten])}:null,
  x:hole.position.x,z:hole.position.z,dice:dice.map(({x,z,v,inside,fall})=>[x,z,v,!!inside,!!fall])}
  storedSecond=Math.ceil(remaining);save()
 }
@@ -436,10 +611,17 @@ function begin(slot){
  points=slot.points;remaining=slot.remaining;clean=slot.clean;streak=slot.streak;wins=slot.wins;target=slot.target;parts=[...slot.parts]
  scale=1+Math.min(wins,10)*.043
  hole.position.set(slot.x,0,slot.z);focus.x=slot.x;focus.z=slot.z
- if(slot.solved)nextGoal()
+ if(slot.solved&&slot.rewardState){
+  const r=slot.rewardState;freeze=time+r.left;caught=r.caught;award=r.award;notice=r.notice
+  bonus=r.left<=bonusSeconds;countdown=Math.ceil(r.left)
+  visitors.forEach((a,i)=>{
+   const [x,gone]=r.actors[i];a.x=x
+   if(gone){a.eaten=time-.6;a.origin=hole.position.clone();a.body.visible=false}
+  })
+ }else if(slot.solved)nextGoal()
  }
  rivals(slot);el('#cover').hidden=true;el('#hud').hidden=el('footer').hidden=false
- el('#session').textContent=title(run)+' · '+levels[run.level]
+ el('#session').textContent=maps.options[run.map].text+' · '+title(run)
  el('#clock').hidden=run.mode!==1
  keys.clear();drag=null;playing=true;tick=performance.now();updateClock();redraw();checkpoint()
 }
@@ -457,8 +639,8 @@ function finish(){
 function frame(t){
  if(playing){
  let elapsed=Math.max(0,(t-tick)/1000);tick=t;time+=elapsed
- if(run.mode===1){remaining-=elapsed;updateClock()}
- if(remaining>0){update(Math.min(.05,elapsed));raceStep(Math.min(.05,elapsed))}
+ if(run.mode===1&&!freeze){remaining-=elapsed;updateClock()}
+ if(remaining>0){update(Math.min(.05,elapsed));if(!freeze)raceStep(Math.min(.05,elapsed))}
  if(remaining<=0)finish()
  else if(storedSecond!==Math.ceil(remaining))checkpoint()
  renderer.render(scene,camera)
@@ -483,7 +665,11 @@ el('#play').onclick=el('#retry').onclick=()=>begin()
 el('#home').onclick=el('#back').onclick=menu
 for(let i=2;i<=20;i++)el('#bond').add(new Option(i,i))
 modes.forEach((b,i)=>b.onclick=()=>{selected=i;configure()})
-maps.onchange=el('#level').onchange=el('#bond').onchange=configure
+maps.onchange=()=>{
+ configure()
+ run=choice();equip();start();update(0);renderer.render(scene,camera)
+}
+el('#level').onchange=el('#bond').onchange=configure
 let demo=[]
 function lesson(){
  screen('guide');demo=[];el('#demo').textContent='? + ? = 4'

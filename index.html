@@ -1,5 +1,10 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<meta name="theme-color" content="#101536">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Dice Math • Addition Adventure</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101536;color:white;font: bold 16px system-ui;overflow:hidden;user-select:none}
@@ -57,6 +62,9 @@ h2{margin:4px 0 12px}p{font-weight:550;line-height:1.45;color:#dbe1ff;margin:12p
 <label id="raceLine"><input type="checkbox" id="race"> Race Ace &amp; Zip for the most goals</label><p id="rules"></p><div id="record"></div>
 <div class="row"><button id="learn">How to play</button><button class="primary" id="play">Play</button></div>
 <div class="row" id="tools"><button id="openCloset">★ Skins &amp; achievements</button><button id="openAdults">Parents &amp; teachers</button></div><small id="replace"></small>
+<div id="appTools" hidden style="margin-top:12px"><small id="availability" role="status" style="color:#8fffe6"></small>
+<button id="installApp" hidden style="margin-left:8px;padding:5px 12px;font-size:14px">Install app</button>
+<p id="installHelp" hidden>On iPhone or iPad, open in Safari and tap Share → Add to Home Screen. In Chrome or Edge, look for Install in the browser menu. If missing, open the link in your main browser.</p></div>
 </section>
 <style>
 #cover{padding:10px}.card{padding:18px 22px}.card p{margin:8px auto}.card .row{margin:9px 0}
@@ -109,10 +117,10 @@ Dice skins<div class="row" id="die"></div>
 <div id="demo" aria-live="polite"></div>
 <div class="row" id="tutorialDice"><button aria-label="One">⚀</button><button aria-label="Three">⚂</button><button aria-label="Five">⚄</button></div>
 <p id="tip" aria-live="polite"></p>
-<p>Use at least two dice. Reach the exact goal to grow and earn a star. Undo removes your last die. Press Escape or Menu to pause.</p>
+<p>Use at least two dice. Reach the goal to grow and earn a star. Then catch moving objects for six seconds to earn 25 points each! Undo removes your last die. Press Escape or Menu to pause.</p>
 <div class="row"><button id="again">Try again</button><button class="primary" id="back">Main menu</button></div>
 </section>
 <section id="results" hidden><h2>Time’s up!</h2><p id="summary"></p><div class="row"><button id="home">Main menu</button><button class="primary" id="retry">Play again</button></div></section>
 <div id="storage"></div>
 </main></div>
-<script src="three.min.js"></script><script src="game.js"></script></html>
+<script src="three.min.js"></script><script src="game.js"></script><script src="install.js"></script></html>
