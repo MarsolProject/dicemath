@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Dice Math • Addition Adventure</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101536;color:white;font: bold 16px system-ui;overflow:hidden;user-select:none}
+canvas{width:100%;height:100%;position:fixed;touch-action:none}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px;pointer-events:none}
+header{top:0}footer{bottom:0;justify-content:center}
+button,select,.panel{font:inherit;background:#171b42;color:white;border:2px solid #fff4;border-radius:18px;padding:10px 15px;box-shadow:0 4px 0 #07092866}
+button,select{pointer-events:auto;cursor:pointer}button:hover,select:hover{border-color:#6eeeff}
+b{color:#ffdc59}strong{font-size:21px;letter-spacing:-1px}#sum{font-size:22px;color:#81fbe1}#help{font-size:14px;margin-top:3px}footer .panel{text-align:center;min-width:min(420px,94vw)}
+#undo{float:right;margin-left:10px;padding:6px 10px;font-size:14px}
+@media(max-width:670px){strong{display:none}header,footer{padding:7px}button,select,.panel{font-size:13px;padding:8px}#sum{font-size:17px}#help{font-size:12px}}
+@media(max-width:520px){select{max-width:39vw}header{gap:3px}header button,header .panel{padding:7px 5px}}</style>
+<canvas aria-label="Dice arena. Drag or use arrow keys to collect dice."></canvas>
+<style>
+[hidden]{display:none!important}
+#cover{position:fixed;inset:0;display:grid;justify-items:center;align-items:safe center;overflow:auto;background:linear-gradient(135deg,#080d3380,#221456ad);backdrop-filter:blur(6px);padding:14px}
+.card{background:linear-gradient(145deg,#222958,#101536);border:2px solid #818ffa66;border-radius:30px;padding:clamp(15px,3vw,30px);width:min(590px,100%);box-shadow:0 25px 80px #07052888;text-align:center}
+h1{font-size:clamp(32px,6vw,50px);letter-spacing:-2px;margin:0;line-height:1.1;font-weight:1000}
+h2{margin:4px 0 12px}p{font-weight:550;line-height:1.45;color:#dbe1ff;margin:12px auto}
+#stats,#record{color:#ffe38a;font-size:14px;margin:12px 0}
+.row{display:flex;gap:8px;margin:12px 0;align-items:stretch}
+.row>*{flex:1;min-width:0}
+.row button{padding:11px 3px;border-radius:15px}
+.mode span{display:block;font-size:29px;margin-bottom:5px}
+.mode[aria-pressed=true]{background:#344579;border-color:#79ffde;color:#96ffe5}
+.card label{display:block;text-align:left;color:#c1ccff;font-size:13px}
+.card select{width:100%;max-width:none;margin-top:5px;font-size:14px;padding:10px 7px;border-radius:12px}
+.primary{color:#0b2543;background:#76f5d6;box-shadow:0 4px #279f9c;font-weight:900}
+#tutorialDice button{font-size:38px}
+#demo{font-size:26px;color:#7cffe1}
+#storage{color:#ffbf94;font-size:13px}
+#clock{color:#85ffdb}
+#hud{flex-wrap:wrap;justify-content:center}
+#hud .panel{font-variant-numeric:tabular-nums}
+@media(max-width:600px){.card p{font-size:14px}.mode{font-size:12px}.row{gap:5px}#hud{gap:4px}#session{display:none}}
+</style>
+<header id="hud" hidden><button id="pause">Ⅱ Menu</button><div class="panel" id="session"></div><div class="panel">⭐ <b id="stars">0</b> · <span id="score">0</span> pts</div><div class="panel" id="clock" hidden></div><button id="sound" aria-label="Toggle sound">🔊</button></header>
+<div class="panel" id="ranking" hidden></div><footer hidden><div class="panel"><button id="undo">Undo</button><div id="sum" aria-live="polite"></div><div id="help"></div></div></footer>
+<div id="cover"><main class="card">
+<section id="menu">
+<h1>DICE <b>MATH</b></h1>
+<div id="profile"><select id="players" aria-label="Choose player"></select><div id="stats"></div></div>
+<button class="primary" id="resume" hidden></button>
+<div class="row">
+<button class="mode" data-mode="0"><span>🌱</span>Learning</button>
+<button class="mode" data-mode="1"><span>⏱️</span>Timed</button>
+<button class="mode" data-mode="2"><span>🎯</span>Number Bonds</button>
+</div>
+<p id="description"></p>
+<div class="row">
+<label>World<select id="world"><option>🚀 Space Station</option><option>🏁 Monster Truck Raceway</option><option>🧱 Color Block World</option><option>🦕 Dino Valley</option><option>🏴‍☠️ Pirate Cove</option><option>🐧 Glacier Peak</option></select></label>
+<label>Difficulty<select id="level"><option>Beginner</option><option>Normal</option><option>Challenge</option><option>Expert</option></select></label>
+</div>
+<label id="bondLabel" hidden>Practice making<select id="bond"></select></label>
+<label id="raceLine"><input type="checkbox" id="race"> Race Ace &amp; Zip for the most goals</label><p id="rules"></p><div id="record"></div>
+<div class="row"><button id="learn">How to play</button><button class="primary" id="play">Play</button></div>
+<div class="row" id="tools"><button id="openCloset">★ Skins &amp; achievements</button><button id="openAdults">Parents &amp; teachers</button></div><small id="replace"></small>
+</section>
+<style>
+#cover{padding:10px}.card{padding:18px 22px}.card p{margin:8px auto}.card .row{margin:9px 0}
+#raceLine{text-align:center;font-size:15px;color:#8fffe6}
+input{accent-color:#28e4ba;width:18px;height:18px;vertical-align:middle}
+#ranking{position:fixed;top:71px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;font-size:14px;padding:5px 12px}
+#closet button,#tools button{font-size:14px}
+#closet button[aria-pressed=true]{border-color:#79ffde}
+#closet button:disabled{opacity:.62}
+#closet i{display:block;margin:0 auto 6px;width:34px;height:34px;border-radius:9px}
+#closet i.ring{border-radius:50%;box-shadow:inset 0 0 0 7px var(--rim)}
+#medals{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px}
+#medals div{padding:9px;background:#101333;border-radius:12px;font-size:14px}
+#medals small{display:block;color:#c8ceeb;font-weight:500}
+.won{color:#ffd558}.locked{color:#a6b3dc}
+table{margin:12px auto;width:100%;font-size:14px}td{background:#152044;padding:4px}
+@media(max-width:600px){.card{padding:14px 10px}#closet button,#tools button{font-size:11px}#ranking{top:50px}}
+</style>
+<section id="closet" hidden>
+<h2>Rewards</h2><p id="balance"></p>
+Hole skins<div class="row" id="ring"></div>
+Dice skins<div class="row" id="die"></div>
+<p>Each goal earns a star. Unlocks are yours to keep.</p>
+<div id="medals"></div><button class="primary" id="closeCloset">Done</button></section>
+<style>
+#profile{display:flex;gap:10px;align-items:center;justify-content:center}
+#players{width:auto;max-width:60%;margin:0}
+.card input[type=password],.card input[type=text]{width:100%;height:42px;padding:8px 12px;border:1px solid #889ad9;background:#101536;color:white;border-radius:12px;font:inherit;margin:4px auto}
+#who{overflow-wrap:anywhere;color:#83ffdc}
+#pinError,#nameMsg{color:#ffd184}
+</style>
+<section id="gate" hidden><h2 id="pinHeading"></h2><p id="pinNote"></p>
+<form id="pinForm" autocomplete="off">
+<label>PIN<input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+<label id="setup">Confirm PIN<input id="confirmPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+<div id="pinError" role="alert"></div><div class="row"><button id="pinBack" type="button">Cancel</button><button class="primary" id="pinGo">Unlock</button></div></form></section><section id="adults" hidden><h2>Parents &amp; teachers</h2><div id="who"></div>
+<details><summary>Manage players &amp; PIN</summary>
+<div class="row"><input type="text" aria-label="Current player name" id="childName" maxlength="24"><button id="rename">Rename</button></div>
+<div class="row"><input type="text" placeholder="New player name" aria-label="New player name" id="newName" maxlength="24"><button id="addChild">Add &amp; switch</button></div>
+<div id="nameMsg" role="status"></div><button id="changePin">Change PIN</button></details>
+<p>Choose settings for new games. Paused games keep their original rules.</p>
+<div class="row"><label>Highest goal<select id="limit"></select></label><label>Timed round<select id="minutes"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select></label></div>
+<label><input type="checkbox" id="allow"> Allow races against computer players</label>
+<h3>Practice report</h3><p>Clean means completed without a rejected die. Counts apply to this profile.</p>
+<table><thead><tr><th>Goal</th><th>Solved</th><th>Clean</th></tr></thead><tbody id="report"></tbody></table>
+<p id="empty">Complete a goal to start your report.</p>
+<div class="row"><button id="cancel">Cancel</button><button class="primary" id="apply">Save settings</button></div></section><section id="guide" hidden>
+<h2>Can you make 4?</h2>
+<p>The ring shows your goal. The middle shows your total. In the game, drag or use the arrow keys to move the black opening under a die. Count the dots on top.</p>
+<div id="demo" aria-live="polite"></div>
+<div class="row" id="tutorialDice"><button aria-label="One">⚀</button><button aria-label="Three">⚂</button><button aria-label="Five">⚄</button></div>
+<p id="tip" aria-live="polite"></p>
+<p>Use at least two dice. Reach the exact goal to grow and earn a star. Undo removes your last die. Press Escape or Menu to pause.</p>
+<div class="row"><button id="again">Try again</button><button class="primary" id="back">Main menu</button></div>
+</section>
+<section id="results" hidden><h2>Time’s up!</h2><p id="summary"></p><div class="row"><button id="home">Main menu</button><button class="primary" id="retry">Play again</button></div></section>
+<div id="storage"></div>
+</main></div>
+<script src="three.min.js"></script><script src="game.js"></script></html>
